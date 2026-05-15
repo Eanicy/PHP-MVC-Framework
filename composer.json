@@ -1,0 +1,17 @@
+{
+    "name": "student/php-mvc-framework",
+    "description": "Custom PHP 8.3 MVC framework with a Blog MVP.",
+    "type": "project",
+    "require": {
+        "php": ">=8.3"
+    },
+    "autoload": {
+        "psr-4": {
+            "Core\\": "core/",
+            "App\\": "app/"
+        }
+    },
+    "config": {
+        "optimize-autoloader": true
+    }
+}

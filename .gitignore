@@ -1,0 +1,14 @@
+/vendor/
+/database/*.sqlite
+composer.lock
+.env
+
+# editor / OS junk
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+~$*
+
+# the exam spec PDF — don't ship it
+php_mvc_final_exam.pdf
