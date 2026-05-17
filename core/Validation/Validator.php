@@ -3,48 +3,104 @@ declare(strict_types=1);
 
 namespace Core\Validation;
 
-final class Validator
+class Validator
 {
-    private array $errors = [];
+    
+
+    private array $errors;
+
+    public function __construct()
+    {
+        $this->errors = [];
+    }
 
     
 
     public function validate(array $data, array $rules): bool
     {
         $this->errors = [];
+
         foreach ($rules as $field => $ruleString) {
-            $value = trim((string) ($data[$field] ?? ''));
+            $rawValue = isset($data[$field]) ? $data[$field] : '';
+            $value    = trim((string) $rawValue);
+
             foreach (explode('|', $ruleString) as $rule) {
-                [$name, $param] = array_pad(explode(':', $rule, 2), 2, null);
-                $ok = match ($name) {
-                    'required' => $value !== '',
-                    'min'      => mb_strlen($value) >= (int) $param,
-                    'max'      => mb_strlen($value) <= (int) $param,
-                    'email'    => $value === '' || filter_var($value, FILTER_VALIDATE_EMAIL) !== false,
-                    default    => true,
-                };
-                if (!$ok) {
-                    $this->errors[$field][] = $this->messageFor($field, $name, $param);
+                
+                $parts        = array_pad(explode(':', $rule, 2), 2, null);
+                $ruleName     = $parts[0];
+                $ruleParam    = $parts[1];
+
+                $passes = $this->checkRule($ruleName, $value, $ruleParam);
+
+                if (!$passes) {
+                    $message = $this->messageFor($field, $ruleName, $ruleParam);
+                    $this->errors[$field][] = $message;
+
+                    
+                    
                     break;
                 }
             }
         }
-        return $this->errors === [];
+
+        return count($this->errors) === 0;
     }
+
+    
 
     public function errors(): array
     {
         return $this->errors;
     }
 
-    private function messageFor(string $field, string $rule, ?string $param): string
+    
+
+    private function checkRule(string $ruleName, string $value, ?string $ruleParam): bool
     {
-        return match ($rule) {
-            'required' => ucfirst($field) . ' is required.',
-            'min'      => ucfirst($field) . " must be at least $param characters.",
-            'max'      => ucfirst($field) . " must be at most $param characters.",
-            'email'    => ucfirst($field) . ' must be a valid email address.',
-            default    => ucfirst($field) . ' is invalid.',
-        };
+        if ($ruleName === 'required') {
+            return $value !== '';
+        }
+
+        if ($ruleName === 'min') {
+            $min = (int) $ruleParam;
+            return mb_strlen($value) >= $min;
+        }
+
+        if ($ruleName === 'max') {
+            $max = (int) $ruleParam;
+            return mb_strlen($value) <= $max;
+        }
+
+        if ($ruleName === 'email') {
+            
+            if ($value === '') {
+                return true;
+            }
+            return filter_var($value, FILTER_VALIDATE_EMAIL) !== false;
+        }
+
+        
+        return true;
+    }
+
+    
+
+    private function messageFor(string $field, string $ruleName, ?string $ruleParam): string
+    {
+        $label = ucfirst($field);
+
+        if ($ruleName === 'required') {
+            return "$label is required.";
+        }
+        if ($ruleName === 'min') {
+            return "$label must be at least $ruleParam characters.";
+        }
+        if ($ruleName === 'max') {
+            return "$label must be at most $ruleParam characters.";
+        }
+        if ($ruleName === 'email') {
+            return "$label must be a valid email address.";
+        }
+        return "$label is invalid.";
     }
 }

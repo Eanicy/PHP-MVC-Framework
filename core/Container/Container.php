@@ -8,44 +8,58 @@ use ReflectionClass;
 use ReflectionNamedType;
 use RuntimeException;
 
-final class Container
+class Container
 {
     
-    private array $bindings = [];
+
+    private array $bindings;
 
     
-    private array $instances = [];
+
+    private array $instances;
+
+    public function __construct()
+    {
+        $this->bindings  = [];
+        $this->instances = [];
+    }
+
+    
 
     public function bind(string $abstract, Closure|string $concrete): void
     {
         $this->bindings[$abstract] = $concrete;
     }
 
+    
+
     public function instance(string $abstract, object $instance): void
     {
         $this->instances[$abstract] = $instance;
     }
 
+    
+
     public function singleton(string $abstract, Closure|string $concrete): void
     {
-        $this->bindings[$abstract] = function (self $c) use ($abstract, $concrete) {
-            static $resolved = null;
-            if ($resolved === null) {
-                $resolved = $concrete instanceof Closure
-                    ? $concrete($c)
-                    : $c->build($concrete);
-                $c->instance($abstract, $resolved);
+        
+        $factory = function (Container $container) use ($abstract, $concrete) {
+            if ($concrete instanceof Closure) {
+                $object = $concrete($container);
+            } else {
+                $object = $container->build($concrete);
             }
-            return $resolved;
+            
+            $container->instance($abstract, $object);
+            return $object;
         };
+
+        $this->bindings[$abstract] = $factory;
     }
 
-    public function has(string $abstract): bool
-    {
-        return isset($this->bindings[$abstract]) || isset($this->instances[$abstract]);
-    }
+    
 
-    public function make(string $abstract): object
+    public function resolve(string $abstract): object
     {
         if (isset($this->instances[$abstract])) {
             return $this->instances[$abstract];
@@ -53,13 +67,20 @@ final class Container
 
         if (isset($this->bindings[$abstract])) {
             $concrete = $this->bindings[$abstract];
-            return $concrete instanceof Closure
-                ? $concrete($this)
-                : $this->build($concrete);
+
+            if ($concrete instanceof Closure) {
+                return $concrete($this);
+            }
+
+            
+            return $this->build($concrete);
         }
 
+        
         return $this->build($abstract);
     }
+
+    
 
     public function build(string $class): object
     {
@@ -67,32 +88,46 @@ final class Container
             throw new RuntimeException("Cannot resolve [$class]: class does not exist.");
         }
 
-        $reflector = new ReflectionClass($class);
-        if (!$reflector->isInstantiable()) {
+        $reflectionClass = new ReflectionClass($class);
+
+        if (!$reflectionClass->isInstantiable()) {
             throw new RuntimeException("Cannot instantiate [$class].");
         }
 
-        $constructor = $reflector->getConstructor();
+        $constructor = $reflectionClass->getConstructor();
+
+        
         if ($constructor === null) {
             return new $class();
         }
 
-        $args = [];
-        foreach ($constructor->getParameters() as $param) {
-            $type = $param->getType();
-            if ($type instanceof ReflectionNamedType && !$type->isBuiltin()) {
-                $args[] = $this->make($type->getName());
+        
+        $arguments = [];
+        foreach ($constructor->getParameters() as $parameter) {
+            $type = $parameter->getType();
+
+            $isClassType =
+                $type instanceof ReflectionNamedType
+                && !$type->isBuiltin();
+
+            if ($isClassType) {
+                
+                $arguments[] = $this->resolve($type->getName());
                 continue;
             }
-            if ($param->isDefaultValueAvailable()) {
-                $args[] = $param->getDefaultValue();
+
+            
+            if ($parameter->isDefaultValueAvailable()) {
+                $arguments[] = $parameter->getDefaultValue();
                 continue;
             }
+
+            $parameterName = $parameter->getName();
             throw new RuntimeException(
-                "Cannot resolve parameter \${$param->getName()} of [$class]."
+                "Cannot resolve parameter \${$parameterName} of [$class]."
             );
         }
 
-        return $reflector->newInstanceArgs($args);
+        return $reflectionClass->newInstanceArgs($arguments);
     }
 }

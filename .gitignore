@@ -6,6 +6,7 @@ composer.lock
 # editor / OS junk
 .idea/
 .vscode/
+.claude/
 .DS_Store
 Thumbs.db
 ~$*

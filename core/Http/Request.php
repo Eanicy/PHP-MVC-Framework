@@ -3,48 +3,103 @@ declare(strict_types=1);
 
 namespace Core\Http;
 
-final class Request
+class Request
 {
     
-    private array $routeParams = [];
+    public HttpMethod $method;
+
+    
+    public string $uri;
+
+    
+    public array $query;
+
+    
+    public array $body;
+
+    
+    public array $server;
+
+    
+
+    private array $routeParams;
 
     public function __construct(
-        public readonly HttpMethod $method,
-        public readonly string $uri,
-        public readonly array $query,
-        public readonly array $body,
-        public readonly array $server,
-    ) {}
+        HttpMethod $method,
+        string $uri,
+        array $query,
+        array $body,
+        array $server
+    ) {
+        $this->method      = $method;
+        $this->uri         = $uri;
+        $this->query       = $query;
+        $this->body        = $body;
+        $this->server      = $server;
+        $this->routeParams = [];
+    }
+
+    
 
     public static function capture(): self
     {
-        $uri = parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH) ?: '/';
+        $rawUri = $_SERVER['REQUEST_URI'] ?? '/';
+
+        
+        $pathOnly = parse_url($rawUri, PHP_URL_PATH);
+        if ($pathOnly === false || $pathOnly === null) {
+            $pathOnly = '/';
+        }
+
+        
+        
+        $normalisedUri = '/' . trim($pathOnly, '/');
+
+        $rawMethod = $_SERVER['REQUEST_METHOD'] ?? 'GET';
+
         return new self(
-            method: HttpMethod::fromRequest($_SERVER['REQUEST_METHOD'] ?? 'GET', $_POST),
-            uri:    '/' . trim($uri, '/'),
-            query:  $_GET,
-            body:   $_POST,
-            server: $_SERVER,
+            HttpMethod::fromRequest($rawMethod, $_POST),
+            $normalisedUri,
+            $_GET,
+            $_POST,
+            $_SERVER
         );
     }
 
+    
+
     public function input(string $key, mixed $default = null): mixed
     {
-        return $this->body[$key] ?? $this->query[$key] ?? $default;
+        if (isset($this->body[$key])) {
+            return $this->body[$key];
+        }
+        if (isset($this->query[$key])) {
+            return $this->query[$key];
+        }
+        return $default;
     }
+
+    
 
     public function all(): array
     {
         return array_merge($this->query, $this->body);
     }
 
+    
+
     public function setRouteParams(array $params): void
     {
         $this->routeParams = $params;
     }
 
+    
+
     public function route(string $key, ?string $default = null): ?string
     {
-        return $this->routeParams[$key] ?? $default;
+        if (isset($this->routeParams[$key])) {
+            return $this->routeParams[$key];
+        }
+        return $default;
     }
 }

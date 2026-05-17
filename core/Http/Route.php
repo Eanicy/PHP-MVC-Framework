@@ -3,33 +3,62 @@ declare(strict_types=1);
 
 namespace Core\Http;
 
-final class Route
+class Route
 {
-    public readonly string $pattern;
+    
+    public HttpMethod $method;
+
+    
+    public string $uri;
 
     
 
-    public function __construct(
-        public readonly HttpMethod $method,
-        public readonly string $uri,
-        public readonly array $action,
-    ) {
-        
-        $this->pattern = '#^' . preg_replace(
-            '/\{([a-zA-Z_][a-zA-Z0-9_]*)\}/',
-            '(?P<$1>[^/]+)',
-            $uri
-        ) . '$#';
+    public array $action;
+
+    
+    public string $pattern;
+
+    public function __construct(HttpMethod $method, string $uri, array $action)
+    {
+        $this->method  = $method;
+        $this->uri     = $uri;
+        $this->action  = $action;
+        $this->pattern = $this->compilePattern($uri);
     }
+
+    
 
     public function matches(HttpMethod $method, string $uri): ?array
     {
         if ($method !== $this->method) {
             return null;
         }
-        if (!preg_match($this->pattern, $uri, $m)) {
+
+        $matches = [];
+        if (!preg_match($this->pattern, $uri, $matches)) {
             return null;
         }
-        return array_filter($m, 'is_string', ARRAY_FILTER_USE_KEY);
+
+        
+        
+        $parameters = [];
+        foreach ($matches as $key => $value) {
+            if (is_string($key)) {
+                $parameters[$key] = $value;
+            }
+        }
+        return $parameters;
+    }
+
+    
+
+    private function compilePattern(string $uri): string
+    {
+        $placeholderRegex     = '/\{([a-zA-Z_][a-zA-Z0-9_]*)\}/';
+        $namedCaptureTemplate = '(?P<$1>[^/]+)';
+
+        $pathRegex = preg_replace($placeholderRegex, $namedCaptureTemplate, $uri);
+
+        return '#^' . $pathRegex . '$#';
     }
 }

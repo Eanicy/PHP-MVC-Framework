@@ -6,21 +6,31 @@ namespace Core\Database\Drivers;
 use Core\Database\DatabaseDriver;
 use PDO;
 
-final class MySQLDriver implements DatabaseDriver
+class MySQLDriver implements DatabaseDriver
 {
     public function connect(array $config): PDO
     {
+        $host     = $config['host'];
+        $port     = isset($config['port'])    ? (int) $config['port']    : 3306;
+        $database = $config['database'];
+        $charset  = isset($config['charset']) ? $config['charset']       : 'utf8mb4';
+        $username = isset($config['username']) ? $config['username']     : null;
+        $password = isset($config['password']) ? $config['password']     : null;
+
         $dsn = sprintf(
             'mysql:host=%s;port=%d;dbname=%s;charset=%s',
-            $config['host'],
-            $config['port'] ?? 3306,
-            $config['database'],
-            $config['charset'] ?? 'utf8mb4',
+            $host,
+            $port,
+            $database,
+            $charset
         );
-        return new PDO($dsn, $config['username'] ?? null, $config['password'] ?? null, [
+
+        $options = [
             PDO::ATTR_ERRMODE            => PDO::ERRMODE_EXCEPTION,
             PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
             PDO::ATTR_EMULATE_PREPARES   => false,
-        ]);
+        ];
+
+        return new PDO($dsn, $username, $password, $options);
     }
 }

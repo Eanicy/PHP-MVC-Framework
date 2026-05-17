@@ -5,48 +5,66 @@ namespace Core\View;
 
 use RuntimeException;
 
-final class Engine
+class Engine
 {
-    private ?string $layout = null;
-    private array $sections = [];
-    private ?string $currentSection = null;
+    
+    private string $viewPath;
 
-    public function __construct(
-        private readonly string $viewPath,
-        private readonly array $globals = [],
-    ) {}
+    
+
+    private array $globals;
+
+    
+    private ?string $layout;
+
+    
+
+    private array $sections;
+
+    
+    private ?string $currentSection;
+
+    public function __construct(string $viewPath, array $globals = [])
+    {
+        $this->viewPath        = $viewPath;
+        $this->globals         = $globals;
+        $this->layout          = null;
+        $this->sections        = [];
+        $this->currentSection  = null;
+    }
+
+    
 
     public function render(string $template, array $data = []): string
     {
-        $this->layout = null;
+        
+        $this->layout   = null;
         $this->sections = [];
-        $content = $this->capture($template, $data);
+
+        $renderedContent = $this->renderTemplate($template, $data);
+
         if ($this->layout === null) {
-            return $content;
+            
+            return $renderedContent;
         }
-        $this->sections['content'] ??= $content;
-        return $this->capture($this->layout, $data);
+
+        
+        
+        if (!isset($this->sections['content'])) {
+            $this->sections['content'] = $renderedContent;
+        }
+
+        return $this->renderTemplate($this->layout, $data);
     }
 
-    private function capture(string $template, array $data): string
-    {
-        $file = $this->viewPath . '/' . str_replace('.', '/', $template) . '.php';
-        if (!is_file($file)) {
-            throw new RuntimeException("View not found: $template ($file)");
-        }
-        $globals = $this->globals;
-        extract($data, EXTR_SKIP);
-        extract($globals, EXTR_SKIP);
-        $view = $this;
-        ob_start();
-        require $file; 
-        return (string) ob_get_clean();
-    }
+    
 
     public function extend(string $layout): void
     {
         $this->layout = $layout;
     }
+
+    
 
     public function start(string $name): void
     {
@@ -54,22 +72,66 @@ final class Engine
         ob_start();
     }
 
+    
+
     public function end(): void
     {
         if ($this->currentSection === null) {
             throw new RuntimeException('No section started.');
         }
-        $this->sections[$this->currentSection] = (string) ob_get_clean();
+
+        $captured = ob_get_clean();
+        $this->sections[$this->currentSection] = (string) $captured;
         $this->currentSection = null;
     }
 
+    
+
     public function section(string $name, string $default = ''): string
     {
-        return $this->sections[$name] ?? $default;
+        if (isset($this->sections[$name])) {
+            return $this->sections[$name];
+        }
+        return $default;
     }
 
-    public function e(mixed $value): string
+    
+
+    public function escape(mixed $value): string
     {
         return htmlspecialchars((string) $value, ENT_QUOTES, 'UTF-8');
+    }
+
+    
+
+    
+
+    private function renderTemplate(string $template, array $data): string
+    {
+        $fileRelative = str_replace('.', '/', $template) . '.php';
+        $file = $this->viewPath . '/' . $fileRelative;
+
+        if (!is_file($file)) {
+            throw new RuntimeException("View not found: $template ($file)");
+        }
+
+        
+        
+        
+        $globalVars = $this->globals;
+
+        
+        extract($data, EXTR_SKIP);
+        extract($globalVars, EXTR_SKIP);
+
+        
+        $view = $this;
+
+        
+        ob_start();
+        require $file;
+        $output = ob_get_clean();
+
+        return (string) $output;
     }
 }

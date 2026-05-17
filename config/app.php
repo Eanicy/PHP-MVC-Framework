@@ -2,7 +2,7 @@
 declare(strict_types=1);
 
 return [
-    'name'  => 'PHP MVC Blog',
+    'name'  => 'Contact Book',
     'debug' => true,
     'base_url' => '/',
 ];

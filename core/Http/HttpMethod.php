@@ -8,17 +8,31 @@ enum HttpMethod: string
     case GET    = 'GET';
     case POST   = 'POST';
     case PUT    = 'PUT';
-    case PATCH  = 'PATCH';
     case DELETE = 'DELETE';
 
-    public static function fromRequest(string $serverMethod, array $post): self
+    
+
+    public static function fromRequest(string $serverMethod, array $postBody): self
     {
         $serverMethod = strtoupper($serverMethod);
+
         
-        if ($serverMethod === 'POST' && isset($post['_method'])) {
-            $spoof = strtoupper((string) $post['_method']);
-            return self::tryFrom($spoof) ?? self::POST;
+        if ($serverMethod === 'POST' && isset($postBody['_method'])) {
+            $spoofed = strtoupper((string) $postBody['_method']);
+
+            $spoofedMethod = self::tryFrom($spoofed);
+            if ($spoofedMethod !== null) {
+                return $spoofedMethod;
+            }
+            return self::POST;
         }
-        return self::tryFrom($serverMethod) ?? self::GET;
+
+        $method = self::tryFrom($serverMethod);
+        if ($method !== null) {
+            return $method;
+        }
+
+        
+        return self::GET;
     }
 }

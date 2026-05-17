@@ -8,6 +8,7 @@ use Core\Database\Connection;
 use Core\Database\DatabaseDriver;
 use Core\Database\Drivers\MySQLDriver;
 use Core\Database\Drivers\SQLiteDriver;
+use Core\Database\Migrator;
 use Core\Http\Dispatcher;
 use Core\Http\Request;
 use Core\Http\Response;
@@ -15,16 +16,20 @@ use Core\Http\Router;
 use Core\View\Engine;
 use Throwable;
 
-final class Application
+class Application
 {
-    public readonly Container $container;
-    public readonly Router $router;
+    public Container $container;
+    public Router $router;
+    public string $basePath;
 
-    public function __construct(public readonly string $basePath)
+    public function __construct(string $basePath)
     {
+        $this->basePath  = $basePath;
         $this->container = new Container();
         $this->router    = new Router();
     }
+
+    
 
     public static function boot(string $basePath): self
     {
@@ -34,32 +39,103 @@ final class Application
         return $app;
     }
 
+    
+
+    public function run(): void
+    {
+        try {
+            
+            
+            $migrator = $this->container->resolve(Migrator::class);
+            $migrator->ensureMigrated();
+
+            $request = Request::capture();
+
+            $resolved = $this->router->resolve($request);
+            $route    = $resolved['route'];
+            $params   = $resolved['params'];
+
+            $request->setRouteParams($params);
+
+            $dispatcher = new Dispatcher($this->container);
+            $response   = $dispatcher->dispatch($route, $request);
+
+            $response->send();
+        } catch (Throwable $e) {
+            $code = $e->getCode();
+            $status = ($code >= 400 && $code < 600) ? (int) $code : 500;
+
+            $safeMessage = htmlspecialchars($e->getMessage(), ENT_QUOTES, 'UTF-8');
+            $errorHtml   = "<h1>Error $status</h1><pre>$safeMessage</pre>";
+
+            Response::html($errorHtml, $status)->send();
+        }
+    }
+
+    
+
+    
+
     private function registerCoreBindings(): void
     {
+        
         $this->container->instance(self::class, $this);
         $this->container->instance(Router::class, $this->router);
 
-        $dbConfig  = require $this->basePath . '/config/database.php';
-        $appConfig = require $this->basePath . '/config/app.php';
+        $databaseConfig = require $this->basePath . '/config/database.php';
+        $appConfig      = require $this->basePath . '/config/app.php';
 
         
-        $this->container->singleton(DatabaseDriver::class, function () use ($dbConfig): DatabaseDriver {
-            return match ($dbConfig['default']) {
-                'mysql'  => new MySQLDriver(),
-                'sqlite' => new SQLiteDriver(),
-            };
-        });
+        $this->container->singleton(
+            DatabaseDriver::class,
+            function () use ($databaseConfig): DatabaseDriver {
+                $driverName = $databaseConfig['default'];
 
-        $this->container->singleton(Connection::class, function (Container $c) use ($dbConfig): Connection {
-            $driver = $c->make(DatabaseDriver::class);
-            $cfg    = $dbConfig['connections'][$dbConfig['default']];
-            return new Connection($driver, $cfg);
-        });
+                if ($driverName === 'mysql') {
+                    return new MySQLDriver();
+                }
+                if ($driverName === 'sqlite') {
+                    return new SQLiteDriver();
+                }
 
-        $this->container->singleton(Engine::class, fn() => new Engine(
-            viewPath: $this->basePath . '/app/Views',
-            globals:  ['app' => $appConfig],
-        ));
+                throw new \RuntimeException(
+                    "Unknown database driver: $driverName"
+                );
+            }
+        );
+
+        
+        
+        $this->container->singleton(
+            Connection::class,
+            function (Container $container) use ($databaseConfig): Connection {
+                $driver           = $container->resolve(DatabaseDriver::class);
+                $connectionConfig = $databaseConfig['connections'][$databaseConfig['default']];
+
+                return new Connection($driver, $connectionConfig);
+            }
+        );
+
+        
+        $basePath = $this->basePath;
+        $this->container->singleton(
+            Engine::class,
+            function () use ($basePath, $appConfig): Engine {
+                $viewPath = $basePath . '/app/Views';
+                $globals  = ['app' => $appConfig];
+                return new Engine($viewPath, $globals);
+            }
+        );
+
+        
+        $this->container->singleton(
+            Migrator::class,
+            function (Container $container) use ($basePath): Migrator {
+                $connection = $container->resolve(Connection::class);
+                $schemaPath = $basePath . '/database/schema.php';
+                return new Migrator($connection, $schemaPath);
+            }
+        );
 
         
         $bindings = require $this->basePath . '/config/bindings.php';
@@ -68,25 +144,12 @@ final class Application
         }
     }
 
+    
+
     private function loadRoutes(): void
     {
+        
         $router = $this->router;
         require $this->basePath . '/routes/web.php';
-    }
-
-    public function run(): void
-    {
-        try {
-            $request = Request::capture();
-            ['route' => $route, 'params' => $params] = $this->router->resolve($request);
-            $request->setRouteParams($params);
-
-            $dispatcher = new Dispatcher($this->container);
-            $dispatcher->dispatch($route, $request)->send();
-        } catch (Throwable $e) {
-            $status = $e->getCode() >= 400 && $e->getCode() < 600 ? (int) $e->getCode() : 500;
-            $msg = htmlspecialchars($e->getMessage(), ENT_QUOTES, 'UTF-8');
-            Response::html("<h1>Error $status</h1><pre>$msg</pre>", $status)->send();
-        }
     }
 }

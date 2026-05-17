@@ -6,37 +6,63 @@ namespace Core\Database;
 use PDO;
 use PDOStatement;
 
-final class Connection
+class Connection
 {
-    private ?PDO $pdo = null;
+    private DatabaseDriver $driver;
+    private array $config;
 
-    public function __construct(
-        private readonly DatabaseDriver $driver,
-        private readonly array $config,
-    ) {}
+    
+
+    private ?PDO $pdo;
+
+    public function __construct(DatabaseDriver $driver, array $config)
+    {
+        $this->driver = $driver;
+        $this->config = $config;
+        $this->pdo    = null;
+    }
+
+    
 
     public function pdo(): PDO
     {
-        return $this->pdo ??= $this->driver->connect($this->config);
+        if ($this->pdo === null) {
+            $this->pdo = $this->driver->connect($this->config);
+        }
+        return $this->pdo;
     }
+
+    
 
     public function run(string $sql, array $bindings = []): PDOStatement
     {
-        $stmt = $this->pdo()->prepare($sql);
-        $stmt->execute($bindings);
-        return $stmt;
+        $statement = $this->pdo()->prepare($sql);
+        $statement->execute($bindings);
+        return $statement;
     }
+
+    
 
     public function selectAll(string $sql, array $bindings = []): array
     {
-        return $this->run($sql, $bindings)->fetchAll();
+        $statement = $this->run($sql, $bindings);
+        return $statement->fetchAll();
     }
+
+    
 
     public function selectOne(string $sql, array $bindings = []): ?array
     {
-        $row = $this->run($sql, $bindings)->fetch();
-        return $row === false ? null : $row;
+        $statement = $this->run($sql, $bindings);
+        $row = $statement->fetch();
+
+        if ($row === false) {
+            return null;
+        }
+        return $row;
     }
+
+    
 
     public function lastInsertId(): string
     {

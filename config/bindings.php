@@ -1,9 +1,9 @@
 <?php
 declare(strict_types=1);
 
-use App\Models\Post;
-use App\Repositories\PostRepositoryInterface;
+use App\Models\Contact;
+use App\Repositories\ContactRepositoryInterface;
 
 return [
-    PostRepositoryInterface::class => Post::class,
+    ContactRepositoryInterface::class => Contact::class,
 ];
