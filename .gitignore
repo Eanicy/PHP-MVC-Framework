@@ -3,13 +3,10 @@
 composer.lock
 .env
 
-# editor / OS junk
 .idea/
 .vscode/
-.claude/
 .DS_Store
 Thumbs.db
 ~$*
 
-# the exam spec PDF — don't ship it
 php_mvc_final_exam.pdf

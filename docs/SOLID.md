@@ -10,7 +10,7 @@ Each class has exactly one reason to change.
 
 | Class | Sole responsibility |
 | --- | --- |
-| `Core\Http\Request` | Wraps HTTP input (immutable, readonly properties). No routing, no I/O. |
+| `Core\Http\Request` | Wraps HTTP input and route parameters. No routing, no database access, no rendering. |
 | `Core\Http\Response` | Builds and emits an HTTP response. No business logic. |
 | `Core\Http\Router::resolve()` | Matches a `Request` to a `Route` + parameters. Does not dispatch or render. |
 | `Core\Http\Dispatcher::dispatch()` | Resolves the controller from the container and invokes its action. Does not match routes. |
@@ -29,9 +29,9 @@ Behaviour is extended by adding new classes, not by modifying existing ones.
 
 - **`Core\Database\DatabaseDriver` interface** is the extension seam for persistence.
   - `MySQLDriver` (`core/Database/Drivers/MySQLDriver.php`) and `SQLiteDriver` (`core/Database/Drivers/SQLiteDriver.php`) both implement it.
-  - Adding `ContactgresDriver` requires creating one new file and registering it in `Application::registerCoreBindings()` — `Connection.php` is never touched.
-- **`ContactRepositoryInterface`** is the extension seam for storage of posts. A `CachedContactRepository` (decorator) or `FileContactRepository` can be added without changing `ContactController`.
-- **Validator rules** are dispatched via a `match` expression. New rules are added in one place; controllers that consume the validator do not change.
+  - Adding another driver requires creating one new driver class and registering it in `Application::registerCoreBindings()`; `Connection.php` is never touched.
+- **`ContactRepositoryInterface`** is the extension seam for contact storage. A `CachedContactRepository` (decorator) or `FileContactRepository` can be added without changing `ContactController`.
+- **Driver selection** is handled with a PHP `match` expression in `Application::registerCoreBindings()`. New supported driver names are added there while `Connection` stays closed to modification.
 
 ---
 
@@ -60,7 +60,7 @@ Clients depend only on the methods they use.
 
 High-level modules depend on abstractions, not concretions. Concretes are wired at runtime by the DI container.
 
-- **`ContactController::__construct(ContactRepositoryInterface $posts, Engine $view, Validator $validator)`** — the controller never names `App\Models\Contact` or any concrete repository class.
+- **`ContactController::__construct(ContactRepositoryInterface $contacts, Engine $view, Validator $validator)`** — the controller never names `App\Models\Contact` or any concrete repository class.
 - **`Connection::__construct(DatabaseDriver $driver, array $config)`** — `Connection` depends on the interface, never on `MySQLDriver` or PDO construction details.
 - **Container bindings (`config/bindings.php`)** map `ContactRepositoryInterface::class => Contact::class`. Replacing the implementation is a one-line change.
 - **`Core\Application::registerCoreBindings()`** uses a `match` over the configured driver name to bind the right `DatabaseDriver` implementation. The application's `Connection` consumer is untouched by that choice.
@@ -73,7 +73,7 @@ High-level modules depend on abstractions, not concretions. Concretes are wired 
 | Principle | Primary evidence |
 | --- | --- |
 | S | `Router` vs `Dispatcher` vs `Response`; `Connection` vs `QueryBuilder` |
-| O | `DatabaseDriver` interface + Drivers; `Validator` rule `match` |
+| O | `DatabaseDriver` interface + Drivers; driver selection `match` |
 | L | Drivers + `Model` honour their interface contracts |
 | I | `Findable` / `Persistable` split, composed by `ContactRepositoryInterface` |
 | D | `ContactController` ← `ContactRepositoryInterface`; `Connection` ← `DatabaseDriver`; bindings in `config/bindings.php` |

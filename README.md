@@ -54,14 +54,9 @@ On the first request the database file and schema are created automatically,
 and 5 sample contacts are seeded so the screens are not empty. No manual
 migrate step needed.
 
-If you would rather migrate explicitly (for example before deploying or to
-confirm the schema applied), you can still run:
-
-    php database/migrate.php
-
 To use MySQL instead of SQLite, edit `config/database.php`, set `'default'` to
-`'mysql'`, fill in the credentials, then either run the migrate script or just
-load the site. Auto-migrate works on both drivers.
+`'mysql'`, fill in the credentials, then load the site. Auto-migrate works on
+both drivers.
 
 ## Folder layout
 
@@ -82,7 +77,7 @@ load the site. Auto-migrate works on both drivers.
     config/             app.php, database.php, bindings.php
     public/             index.php (the only entry point), .htaccess
     routes/             web.php
-    database/           schema.php (table + seed data), migrate.php (CLI), .sqlite at runtime
+    database/           schema.php (table + seed data), .sqlite at runtime
     docs/               SOLID.md
 
 ## Routes
@@ -109,7 +104,9 @@ across name, email, phone, and company. The dashboard at `/` shows totals
 Validation rules used:
 
 - `name`: required, 2 to 120 characters
-- `email`: optional, must be a valid email if provided, 160 chars max
+- `email`: required, must be a valid email, 160 chars max
+- `phone`: required, must be a valid phone number, 40 chars max
+- `company`: required, must contain at least 2 letters, 120 chars max
 
 ## Design notes
 
@@ -127,8 +124,7 @@ so `Connection` never depends on PDO construction details directly.
 `MySQLDriver` and `SQLiteDriver` are interchangeable.
 
 The `Migrator` (`core/Database/Migrator.php`) reads `database/schema.php` and
-either creates the schema if it is missing (`ensureMigrated`, called on every
-boot) or runs it freshly with seed data (`runFresh`, called by the CLI script).
+creates the schema if it is missing (`ensureMigrated`, called on every boot).
 Auto-migrate runs once on the first request and is a no-op afterwards.
 
 The Model base class implements two small interfaces, `Findable` and
@@ -138,10 +134,10 @@ only `Findable`.
 Controllers depend on `ContactRepositoryInterface`, not on the concrete
 `Contact` class. The interface-to-class binding lives in `config/bindings.php`.
 
-PHP 8.3 features used: readonly properties on `Request`, constructor property
-promotion across all classes, an enum for `HttpMethod`, `match` expressions in
-the validator and driver factory, union types on ID parameters, and named
-arguments at boot.
+PHP 8+ features used: typed properties throughout the framework, constructor
+property promotion in dependency-holder classes, an enum for `HttpMethod`,
+`match` expressions in driver selection, union types on ID parameters, and
+named arguments at boot.
 
 ## Validation
 
@@ -149,9 +145,9 @@ The validator takes a flat array of rules, pipe-separated:
 
     'name' => 'required|min:2|max:120'
 
-Rules supported: `required`, `min:N`, `max:N`, `email`. On failure the
-controller re-renders the form with the old values and per-field error
-messages, and returns HTTP 422.
+Rules supported: `required`, `min:N`, `max:N`, `email`, `phone`, and
+`letters_min:N`. On failure the controller re-renders the form with the old
+values and per-field error messages, and returns HTTP 422.
 
 ## See also
 

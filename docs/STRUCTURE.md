@@ -21,6 +21,9 @@ explanation of what each part does.
 Everything specific to the Contact Book lives here. If you were to swap the
 MVP idea, this is the folder that changes; `core/` stays untouched.
 
+Current MVP scope: CRUD for contacts with search across name, email, phone,
+and company. Tagging is not implemented.
+
 ### `app/Controllers/`
 Controllers are thin. They accept a `Request`, ask the repository for data,
 hand it to the view, and return a `Response`. They never build SQL or render
@@ -44,8 +47,8 @@ The abstraction layer between controllers and models.
 | `ContactRepositoryInterface.php` | The contract the controller depends on. Extends `Findable` (read) and `Persistable` (write) and adds the contact-specific `search()` / `totals()`. Bound to the concrete `Contact` class in `config/bindings.php`. |
 
 ### `app/Views/`
-Plain PHP templates rendered by `Core\View\Engine`. Use `<?= $view->e($x) ?>`
-to escape user input.
+Plain PHP templates rendered by `Core\View\Engine`. Use
+`<?= $view->escape($x) ?>` to escape user input.
 
 | File | Role |
 | --- | --- |
@@ -77,7 +80,7 @@ matches a route, dispatches it, and emits the response — with a top-level
 ### `core/Container/`
 | File | Role |
 | --- | --- |
-| `Container.php` | The dependency-injection container. Supports `bind`/`singleton`/`instance`/`make`. `build()` uses `ReflectionClass` to autowire constructor arguments by type. This is what makes Dependency Inversion possible. |
+| `Container.php` | The dependency-injection container. Supports `bind`/`singleton`/`instance`/`resolve`. `build()` uses `ReflectionClass` to autowire constructor arguments by type. This is what makes Dependency Inversion possible. |
 
 ### `core/Http/`
 The HTTP request/response layer. Each class owns one job.
@@ -85,7 +88,7 @@ The HTTP request/response layer. Each class owns one job.
 | File | Role |
 | --- | --- |
 | `HttpMethod.php` | Enum of supported verbs (GET/POST/PUT/DELETE). `fromRequest()` also reads the `_method` hidden field so HTML forms can simulate PUT/DELETE. |
-| `Request.php` | Readonly value object wrapping `$_GET`/`$_POST`/`$_SERVER`. Holds route parameters after the router resolves. |
+| `Request.php` | Request object wrapping `$_GET`/`$_POST`/`$_SERVER`. Holds route parameters after the router resolves. |
 | `Response.php` | Builds and emits the HTTP response. `Response::html()`, `Response::redirect()`, `withHeader()`, `send()`. |
 | `Route.php` | One registered route. Compiles patterns like `/contacts/{id}` into regex with named capture groups for parameter extraction. |
 | `Router.php` | Registers routes (`get`/`post`/`put`/`delete`) and matches an incoming `Request` to one. Pure matching — does not dispatch. |
@@ -100,11 +103,11 @@ Persistence layer behind a driver interface.
 | `Drivers/MySQLDriver.php` | `DatabaseDriver` impl for MySQL. |
 | `Drivers/SQLiteDriver.php` | `DatabaseDriver` impl for SQLite. Interchangeable with MySQL via the interface. |
 | `Connection.php` | Owns the PDO handle and runs prepared statements. Depends on `DatabaseDriver`, never on PDO construction details. |
-| `QueryBuilder.php` | Fluent SQL builder. `where`/`orderBy`/`limit`, plus `get`/`first`/`insert`/`update`/`delete`. Always parameterized. |
+| `QueryBuilder.php` | Fluent SQL builder. `where`/`orderBy`, plus `get`/`first`/`insert`/`update`/`delete`. Always parameterized. |
 | `Findable.php` | Read interface: `all()`, `find()`. |
 | `Persistable.php` | Write interface: `create()`, `update()`, `delete()`. |
 | `Model.php` | Abstract base for table-backed repositories. Implements both `Findable` and `Persistable` using `QueryBuilder`. Subclasses set `$table` and add domain methods. |
-| `Migrator.php` | Reads the schema from `database/schema.php`. `ensureMigrated()` creates the schema only if the table is missing (called automatically on every boot). `runFresh()` runs the schema and seeds — used by the CLI script. |
+| `Migrator.php` | Reads the schema from `database/schema.php`. `ensureMigrated()` creates the schema only if the table is missing (called automatically on every boot). |
 
 ### `core/View/`
 | File | Role |
@@ -114,7 +117,7 @@ Persistence layer behind a driver interface.
 ### `core/Validation/`
 | File | Role |
 | --- | --- |
-| `Validator.php` | Rule-string validator. Supports `required`, `min:N`, `max:N`, `email`. Returns per-field error arrays. |
+| `Validator.php` | Rule-string validator. Supports `required`, `min:N`, `max:N`, `email`, `phone`, and `letters_min:N`. Returns per-field error arrays. |
 
 ---
 
@@ -124,7 +127,7 @@ Plain PHP files that return an array. Application boot reads them.
 
 | File | Purpose |
 | --- | --- |
-| `app.php` | App-level settings: display name, debug flag, base URL. Available in views as the `$app` variable. |
+| `app.php` | App-level settings. The display name is available in views as `$app['name']`. |
 | `database.php` | Database connection settings. The `default` key picks `mysql` or `sqlite`. |
 | `bindings.php` | Interface-to-concrete mappings for the DI container. One line per binding. Currently maps `ContactRepositoryInterface` to `Contact`. Swap implementations here without touching controllers. |
 
@@ -154,8 +157,7 @@ from.** Everything else stays above the web root.
 
 | File | Purpose |
 | --- | --- |
-| `schema.php` | Returns the table definition (per driver) and the seed rows. Single source of truth for the schema, shared by the auto-migrator and the CLI script. |
-| `migrate.php` | CLI script. Run with `php database/migrate.php` to create the schema and seed sample data explicitly. Optional — auto-migrate runs on the first request. |
+| `schema.php` | Returns the table definition (per driver) and the seed rows. Single source of truth for the auto-migrator. |
 | `contacts.sqlite` | The SQLite database file at runtime. Gitignored. Created automatically on first connection. |
 
 ---
@@ -168,6 +170,8 @@ Documentation deliverables.
 | --- | --- |
 | `SOLID.md` | The required 1-2 page design justification mapping each SOLID principle to specific classes and methods in the codebase. |
 | `STRUCTURE.md` | This file. |
+| `REQUEST_FLOW.md` | Two end-to-end request walkthroughs showing how `GET /contacts/7` and `POST /contacts` move through the framework. |
+| `FILE_TRACE.md` | File-order tracing that shows which framework, config, controller, model, database, view, and response files call each other. |
 
 ---
 
